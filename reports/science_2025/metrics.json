@@ -1,0 +1,64 @@
+{
+  "data_source": "pisa2025",
+  "WARNING": null,
+  "n_train": 4579,
+  "n_val": 1054,
+  "n_test": 918,
+  "test_at_risk_rate": 0.11546840958605664,
+  "regression": {
+    "model": "lasso",
+    "rmse": 84.54467492796275,
+    "mae": 67.03613863582929,
+    "r2": 0.3807694718750979,
+    "rmse_ci95": [
+      80.75504199845996,
+      88.14676541127201
+    ],
+    "mae_ci95": [
+      63.5699979683927,
+      70.07557882944158
+    ]
+  },
+  "classification": {
+    "model": "logistic_regression",
+    "threshold": 0.3950025171375687,
+    "pr_auc": 0.37530643538758796,
+    "precision": 0.22474747474747475,
+    "recall": 0.839622641509434,
+    "f1": 0.3545816733067729,
+    "flag_rate": 0.43137254901960786,
+    "confusion_matrix": {
+      "tn": 505,
+      "fp": 307,
+      "fn": 17,
+      "tp": 89
+    },
+    "precision_recall_at_k": [
+      {
+        "top_fraction": 0.05,
+        "students_flagged": 46,
+        "precision_at_k": 0.4782608695652174,
+        "recall_at_k": 0.20754716981132076
+      },
+      {
+        "top_fraction": 0.1,
+        "students_flagged": 92,
+        "precision_at_k": 0.42391304347826086,
+        "recall_at_k": 0.36792452830188677
+      },
+      {
+        "top_fraction": 0.2,
+        "students_flagged": 184,
+        "precision_at_k": 0.3641304347826087,
+        "recall_at_k": 0.6320754716981132
+      }
+    ]
+  },
+  "classification_without_sensitive_features": {
+    "pr_auc": 0.3783434682151535,
+    "precision": 0.21779859484777517,
+    "recall": 0.8773584905660378,
+    "f1": 0.34896810506566606,
+    "flag_rate": 0.4651416122004357
+  }
+}

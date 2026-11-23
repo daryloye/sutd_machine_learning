@@ -1,0 +1,125 @@
+# Single source of truth for the whole pipeline.
+# Every script takes --config (default: configs/config.yaml).
+
+seed: 42
+
+# PISA cycle of the training data. Maths was the focus subject in 2022.
+cycle: 2022
+
+paths:
+  raw_student: data/raw/CY08MSP_STU_QQQ.sav     # from STU_QQQ_SPSS.zip
+  raw_school: data/raw/CY08MSP_SCH_QQQ.sav      # from SCH_QQQ_SPSS.zip
+  interim: data/interim/pisa2022_sgp.parquet    # Singapore students + school columns
+  processed_dir: data/processed                 # train / val / test parquet
+  models_dir: models
+  reports_dir: reports
+  figures_dir: reports/figures
+
+country: SGP
+
+ids:
+  country: CNT
+  school: CNTSCHID
+  student: CNTSTUID
+
+target:
+  label: Maths                   # used in figure labels
+  score: PV1MATH                 # first plausible value of the maths score
+  extra_pvs: [PV2MATH, PV3MATH]  # used only for the robustness check
+  # Lower bound of PISA mathematics proficiency Level 2.
+  # VERIFY against the PISA 2022 Technical Report before reporting results.
+  at_risk_threshold: 420.07
+
+# Out-of-time test: score PISA 2025 Singapore with the FROZEN 2022 models.
+# Download the PISA 2025 student and school files from the OECD "PISA 2025
+# Database" page (released September 2026) into data/raw/2025/.
+# From https://webfs.oecd.org/pisa2022/2025/CY09_MS_STU_PUF.zip and CY09_MS_SCH_PUF.zip.
+# VERIFY the .sav names inside the zips match.
+external_test:
+  cycle: 2025
+  raw_student: data/raw/2025/CY09_MS_STU_PUF.sav
+  raw_school: data/raw/2025/CY09_MS_SCH_PUF.sav
+  interim: data/interim/pisa2025_sgp.parquet
+  reports_dir: reports/external_2025
+  # Kept in the same extract so the science track can reuse it.
+  extra_columns: [PV1SCIE, PV2SCIE, PV3SCIE]
+  psi_bins: 10
+
+weight: W_FSTUWT   # final student weight, used for descriptive statistics
+
+# Candidate features. Names follow the PISA 2022 codebook as best I know it;
+# extract.py prints every name it cannot find, and the pipeline simply
+# continues with the ones that exist. Fix names here, nowhere else.
+features:
+  numeric:
+    # --- family background
+    - ESCS        # index of economic, social and cultural status
+    - HISEI       # highest parental occupational status
+    - PAREDINT    # highest parental education in years
+    - HOMEPOS     # home possessions
+    - ICTRES      # ICT resources at home
+    # --- student
+    - AGE
+    - GRADE       # grade relative to the modal grade
+    # --- attitudes and habits
+    - MATHEFF     # mathematics self-efficacy
+    - ANXMAT      # mathematics anxiety
+    - PERSEVAGR   # perseverance
+    - CURIOAGR    # curiosity
+    - GROSAGR     # growth mindset
+    - STUDYHMW    # time on homework / study
+    - EXERPRAC    # exercise or sport
+    - WORKPAY     # paid work
+    - WORKHOME    # work in the household
+    - SKIPPING    # skipped classes or school days
+    - TARDYSD     # arrived late
+    # --- school experience (student-reported)
+    - BELONG      # sense of belonging
+    - BULLIED     # exposure to bullying
+    - FEELSAFE    # feeling safe
+    - TEACHSUP    # teacher support in maths lessons
+    - DISCLIM     # disciplinary climate in maths lessons
+    - RELATST     # student-teacher relationships
+    - FAMSUP      # family support
+    # --- school file
+    - SCHSIZE     # enrolment
+    - STRATIO     # student-teacher ratio
+    - CLSIZE      # class size
+    - EDUSHORT    # shortage of educational material
+    - STAFFSHORT  # shortage of educational staff
+    # --- derived in prepare.py
+    - SCH_MEAN_ESCS   # mean ESCS of sampled schoolmates (peer context)
+  categorical:
+    - ST004D01T   # gender
+    - IMMIG       # immigrant background
+    - HISCED      # highest parental education (ISCED level)
+    - REPEAT      # has repeated a grade
+    - MISSSC      # missed school for 3+ months
+    - LANGN       # language spoken at home
+    - SCHLTYPE    # school ownership type (school file)
+
+# Columns dropped from the candidate list if more than this share is missing
+# in the TRAINING set (PISA rotates some questionnaire scales by design).
+max_missing: 0.40
+
+# Attributes used in the bias audit. ESCS_QUARTILE is derived in prepare.py.
+audit_groups: [ST004D01T, IMMIG, ESCS_QUARTILE, LANGN]
+# Dropped in the "fairness through unawareness" ablation run.
+sensitive_features: [ST004D01T, IMMIG, LANGN]
+min_group_size: 30
+
+split:
+  test_size: 0.15
+  val_size: 0.15
+
+tuning:
+  n_iter: 30        # random-search draws per model
+  cv_folds: 5       # GroupKFold on school id
+  recall_target: 0.80   # at-risk recall the decision threshold must reach
+  n_jobs: -1
+
+evaluation:
+  bootstrap_draws: 1000
+  top_k_fractions: [0.05, 0.10, 0.20]
+  permutation_repeats: 5
+  n_failure_cases: 10

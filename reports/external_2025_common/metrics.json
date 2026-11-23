@@ -1,0 +1,172 @@
+{
+  "data_source_train": "pisa2022",
+  "data_source_external": "pisa2025",
+  "WARNING": null,
+  "n_2025": 6551,
+  "at_risk_rate_2025": 0.11708136162417951,
+  "at_risk_rate_2022_test": 0.07939508506616257,
+  "features_missing_in_2025": [],
+  "features_psi_above_0_2": [
+    "FEELSAFE",
+    "STAFFSHORT",
+    "TEACHSUP",
+    "SCH_MEAN_ESCS"
+  ],
+  "recall_target": 0.8,
+  "recall_target_met_2025": false,
+  "rmse_change": 11.386963956916759,
+  "results": {
+    "best, 2022 test": {
+      "regressor": "random_forest",
+      "classifier": "logistic_regression",
+      "threshold": 0.5087120308844699,
+      "regression": {
+        "rmse": 82.21108476101625,
+        "mae": 64.83991837500359,
+        "r2": 0.2913103870662104,
+        "mean_signed_error": 14.319508783991628
+      },
+      "classification": {
+        "pr_auc": 0.2567875260473653,
+        "precision": 0.21575342465753425,
+        "recall": 0.75,
+        "f1": 0.3351063829787234,
+        "flag_rate": 0.27599243856332706
+      },
+      "precision_recall_at_k": [
+        {
+          "top_fraction": 0.05,
+          "students_flagged": 53,
+          "precision_at_k": 0.33962264150943394,
+          "recall_at_k": 0.21428571428571427
+        },
+        {
+          "top_fraction": 0.1,
+          "students_flagged": 106,
+          "precision_at_k": 0.27358490566037735,
+          "recall_at_k": 0.34523809523809523
+        },
+        {
+          "top_fraction": 0.2,
+          "students_flagged": 212,
+          "precision_at_k": 0.2169811320754717,
+          "recall_at_k": 0.5476190476190477
+        }
+      ]
+    },
+    "best, 2025": {
+      "regressor": "random_forest",
+      "classifier": "logistic_regression",
+      "threshold": 0.5087120308844699,
+      "regression": {
+        "rmse": 93.59804871793301,
+        "mae": 72.88689549781735,
+        "r2": 0.2699380975442477,
+        "mean_signed_error": 27.18493030996326
+      },
+      "classification": {
+        "pr_auc": 0.37714825718172135,
+        "precision": 0.3164983164983165,
+        "recall": 0.6127770534550195,
+        "f1": 0.41740674955595025,
+        "flag_rate": 0.22668294916806594
+      },
+      "precision_recall_at_k": [
+        {
+          "top_fraction": 0.05,
+          "students_flagged": 328,
+          "precision_at_k": 0.4969512195121951,
+          "recall_at_k": 0.21251629726205998
+        },
+        {
+          "top_fraction": 0.1,
+          "students_flagged": 655,
+          "precision_at_k": 0.416793893129771,
+          "recall_at_k": 0.3559322033898305
+        },
+        {
+          "top_fraction": 0.2,
+          "students_flagged": 1310,
+          "precision_at_k": 0.3290076335877863,
+          "recall_at_k": 0.5619295958279009
+        }
+      ]
+    },
+    "ESCS only, 2022 test": {
+      "regressor": "escs_only",
+      "classifier": "escs_only",
+      "threshold": 0.45968032510179435,
+      "regression": {
+        "rmse": 92.17587828521627,
+        "mae": 72.9448268712836,
+        "r2": 0.10909811273594239,
+        "mean_signed_error": 16.084685070270268
+      },
+      "classification": {
+        "pr_auc": 0.17981117988522516,
+        "precision": 0.15365239294710328,
+        "recall": 0.7261904761904762,
+        "f1": 0.25363825363825365,
+        "flag_rate": 0.3752362948960302
+      },
+      "precision_recall_at_k": [
+        {
+          "top_fraction": 0.05,
+          "students_flagged": 53,
+          "precision_at_k": 0.24528301886792453,
+          "recall_at_k": 0.15476190476190477
+        },
+        {
+          "top_fraction": 0.1,
+          "students_flagged": 106,
+          "precision_at_k": 0.22641509433962265,
+          "recall_at_k": 0.2857142857142857
+        },
+        {
+          "top_fraction": 0.2,
+          "students_flagged": 212,
+          "precision_at_k": 0.16981132075471697,
+          "recall_at_k": 0.42857142857142855
+        }
+      ]
+    },
+    "ESCS only, 2025": {
+      "regressor": "escs_only",
+      "classifier": "escs_only",
+      "threshold": 0.45968032510179435,
+      "regression": {
+        "rmse": 102.37784111429893,
+        "mae": 80.74913087288611,
+        "r2": 0.12655003786390007,
+        "mean_signed_error": 23.780185215241293
+      },
+      "classification": {
+        "pr_auc": 0.2719005482259889,
+        "precision": 0.22915674130538352,
+        "recall": 0.6271186440677966,
+        "f1": 0.33565945568736916,
+        "flag_rate": 0.32040909784765687
+      },
+      "precision_recall_at_k": [
+        {
+          "top_fraction": 0.05,
+          "students_flagged": 328,
+          "precision_at_k": 0.3567073170731707,
+          "recall_at_k": 0.15254237288135594
+        },
+        {
+          "top_fraction": 0.1,
+          "students_flagged": 655,
+          "precision_at_k": 0.33893129770992364,
+          "recall_at_k": 0.2894393741851369
+        },
+        {
+          "top_fraction": 0.2,
+          "students_flagged": 1310,
+          "precision_at_k": 0.2732824427480916,
+          "recall_at_k": 0.4667535853976532
+        }
+      ]
+    }
+  }
+}

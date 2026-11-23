@@ -1,0 +1,32 @@
+# Science track: the same pipeline, trained and tested on PISA 2025 Singapore,
+# where science was the focus subject. Everything not set here is inherited
+# from config.yaml (seed, features, tuning, evaluation, audit groups).
+#
+#   make science          # validate, prepare, train and evaluate this config
+base: config.yaml
+
+cycle: 2025
+
+paths:
+  raw_student: data/raw/2025/CY09_MS_STU_PUF.sav   # VERIFY file name
+  raw_school: data/raw/2025/CY09_MS_SCH_PUF.sav    # VERIFY file name
+  interim: data/interim/pisa2025_sgp.parquet        # same extract as the out-of-time test
+  processed_dir: data/processed/science_2025
+  models_dir: models/science_2025
+  reports_dir: reports/science_2025
+  figures_dir: reports/science_2025/figures
+
+target:
+  label: Science
+  score: PV1SCIE
+  extra_pvs: [PV2SCIE, PV3SCIE]
+  # Lower bound of science Level 2 on the PISA 2015-2022 scale.
+  # VERIFY against the PISA 2025 Technical Report: 2025 used a new science framework.
+  at_risk_threshold: 409.54
+
+# Maths-lesson scales (MATHEFF, ANXMAT, TEACHSUP, DISCLIM) may be absent or
+# replaced by science versions in 2025. Absent columns are reported by
+# `make data` and dropped automatically; add the 2025 science attitude indices
+# to features.numeric here once their names are checked in the codebook.
+
+external_test: null

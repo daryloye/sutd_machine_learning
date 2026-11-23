@@ -1,0 +1,26 @@
+# Fair out-of-time test: train on PISA 2022 using ONLY the features that the
+# PISA 2025 questionnaire also asked, then score 2025 with the frozen model.
+# The main model's 2025 test (config.yaml) mostly measures the cost of the
+# questionnaire changing: maths self-efficacy, maths anxiety and several other
+# maths-lesson scales were not asked in 2025. This config isolates time.
+#
+#   make common          # validate, prepare, train, evaluate, external test
+base: config.yaml
+
+paths:
+  processed_dir: data/processed/common
+  models_dir: models/common
+  reports_dir: reports/common
+  figures_dir: reports/common/figures
+
+features:
+  # Present in the Singapore 2025 extract with at most 40% missing.
+  # Not asked, renamed or empty in 2025: ICTRES, MATHEFF, ANXMAT, PERSEVAGR,
+  # CURIOAGR, GROSAGR, STUDYHMW, WORKHOME, DISCLIM, RELATST, SCHSIZE, STRATIO,
+  # MISSSC, LANGN.
+  numeric: [ESCS, HISEI, PAREDINT, HOMEPOS, AGE, GRADE, EXERPRAC, WORKPAY, SKIPPING, TARDYSD,
+            BELONG, BULLIED, FEELSAFE, TEACHSUP, FAMSUP, CLSIZE, EDUSHORT, STAFFSHORT, SCH_MEAN_ESCS]
+  categorical: [ST004D01T, IMMIG, HISCED, REPEAT, SCHLTYPE]
+
+external_test:
+  reports_dir: reports/external_2025_common
