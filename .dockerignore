@@ -1,0 +1,15 @@
+# Keep the build context small: data and the full model folder never go into an image.
+.git
+.gitignore
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ipynb_checkpoints
+data
+models
+reports
+notebooks
+deploy
+*.zip
+*.md
+!README.md
