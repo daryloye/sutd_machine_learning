@@ -119,7 +119,32 @@ The response holds the predicted score, the at-risk probability and whether the 
 
 `make batch` ranks a whole file of students by risk and writes `reports/ranked_students.csv`.
 
-Docker: `docker build -t student-support . && docker run -p 8000:8000 student-support` (run `make all` first so `models/` is populated).
+## Docker
+
+One `Dockerfile` builds two images.
+
+| Image | Build and run | Contents |
+|---|---|---|
+| `serve` (default) | `make docker-build` then `make docker-run` | The API and one model track, from `requirements-serve.txt`. It runs as a non-root user and has a health check on `/health`. |
+| `pipeline` | `make docker-test` | Full requirements. It runs the 15 tests by default. Mount `data/`, `models/` and `reports/` to run any pipeline stage inside it. |
+
+- `make bundle` copies only `manifest.json` and the two deployed models into `dist/models/<track>`. That is about 1 MB for maths, instead of the 190 MB in `models/`.
+- Choose a model track with `TRACK=common` or `TRACK=science`.
+- `make docker-smoke` starts the serve image, calls `/health` and `/predict`, then stops it.
+- `docker compose up --build` does the same as `make docker-build docker-run`.
+
+## Deployment on AWS
+
+`deploy/aws/` pushes the serve image to Amazon ECR and runs it on one EC2 instance on port 80. Container logs go to CloudWatch, and models and reports are copied to a private, versioned S3 bucket.
+
+```bash
+make aws-push       # build for linux/amd64, push to ECR
+make aws-deploy     # EC2 + security group; prints http://<ip>/docs when healthy
+make aws-artifacts  # models/, reports/, configs/ to S3
+make aws-teardown   # terminate the instance afterwards
+```
+
+The scripts work with AWS Academy Learner Lab (it uses `LabInstanceProfile` and us-east-1) and with a personal account. On Windows, run them from Git Bash. Setup, settings and troubleshooting are in [deploy/aws/README.md](deploy/aws/README.md).
 
 ## Design decisions
 
@@ -157,10 +182,12 @@ configs/science_2025.yaml  science track: inherits config.yaml, changes cycle an
 src/data/               extract, validate, prepare, make_synthetic
 src/features/build.py   feature selection and preprocessing pipeline
 src/models/             train, evaluate, external_test (PISA 2025)
-src/serve/              FastAPI app, batch scoring, shared predictor
+src/serve/              FastAPI app, batch scoring, shared predictor, model bundle
 notebooks/              01_eda, 02_results
 tests/                  pytest suite
 reports/                generated metrics, tables and figures
+Dockerfile              pipeline and serve images; requirements-serve.txt for the API
+deploy/aws/             ECR push, EC2 deploy, S3 artefacts, teardown
 ```
 
 ## Data citation

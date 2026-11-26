@@ -1,0 +1,11 @@
+# Only what the API needs at run time. Versions match requirements.txt, so the
+# saved models load with the same scikit-learn that trained them.
+numpy==2.5.3
+pandas==3.0.5
+scikit-learn==1.9.1
+scipy
+joblib==1.6.0
+PyYAML==6.0.3
+fastapi==0.163.1
+uvicorn==0.54.0
+pydantic==2.13.5

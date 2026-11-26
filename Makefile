@@ -5,7 +5,8 @@ COMMON ?= configs/common_2025.yaml
 PY ?= python
 
 .PHONY: all data data-2025 demo-data validate prepare train evaluate figures external \
-        science common serve batch test clean
+        science common serve batch test clean bundle docker-build docker-run docker-test docker-smoke \
+        aws-push aws-deploy aws-artifacts aws-teardown
 
 ## Main project: maths, trained on PISA 2022, then tested out of time on PISA 2025
 all: validate prepare train evaluate external
@@ -58,7 +59,45 @@ batch:
 test:
 	$(PY) -m pytest -q
 
+## Docker. `make bundle` copies only the deployed models into dist/models.
+IMAGE ?= student-support
+TRACK ?= maths
+
+bundle:
+	$(PY) -m src.serve.bundle
+
+docker-build: bundle  ## serve image for one track: make docker-build TRACK=common
+	docker build --build-arg MODEL_TRACK=$(TRACK) -t $(IMAGE):$(TRACK) .
+
+docker-run:
+	docker run --rm -p 8000:8000 $(IMAGE):$(TRACK)
+
+docker-test:     ## the 15 tests inside the pipeline image
+	docker build --target pipeline -t $(IMAGE)-pipeline .
+	docker run --rm $(IMAGE)-pipeline
+
+docker-smoke:    ## start the serve image, call /health and /predict, stop it
+	docker run -d --rm --name sps-smoke -p 8000:8000 $(IMAGE):$(TRACK)
+	sleep 5
+	curl -fsS localhost:8000/health && echo
+	curl -fsS -X POST localhost:8000/predict -H 'Content-Type: application/json' \
+	     -d '{"features": {"ESCS": -1.2, "MATHEFF": -0.5, "ANXMAT": 0.8}}' && echo
+	docker stop sps-smoke
+
+## AWS (see deploy/aws/README.md). TRACK=common etc. is passed through.
+aws-push:        ## build the serve image and push it to ECR
+	TRACK=$(TRACK) bash deploy/aws/1_push_image.sh
+
+aws-deploy:      ## one EC2 instance running the image on port 80
+	TRACK=$(TRACK) bash deploy/aws/2_deploy_ec2.sh
+
+aws-artifacts:   ## models, reports and configs to a private S3 bucket
+	bash deploy/aws/3_upload_artifacts.sh
+
+aws-teardown:    ## terminate the instance (PURGE=1 also deletes the ECR repo)
+	bash deploy/aws/4_teardown.sh
+
 clean:
 	rm -rf data/processed models/*.joblib models/manifest.json models/science_2025 \
 	       reports/*.csv reports/*.json reports/figures/*.png reports/external_2025 reports/science_2025 \
-	       models/common reports/common reports/external_2025_common
+	       models/common reports/common reports/external_2025_common dist

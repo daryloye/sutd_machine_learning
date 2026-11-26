@@ -1,0 +1,15 @@
+# Local run of the API image: docker compose up --build
+# Then open http://localhost:8000/docs
+services:
+  api:
+    build:
+      context: .
+      target: serve
+      args:
+        MODEL_TRACK: ${MODEL_TRACK:-maths}
+    image: student-support:${MODEL_TRACK:-maths}
+    ports:
+      - "8000:8000"
+    environment:
+      WORKERS: "1"
+    restart: unless-stopped
