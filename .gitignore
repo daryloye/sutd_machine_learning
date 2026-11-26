@@ -1,0 +1,13 @@
+data/raw/
+data/interim/
+data/processed/
+models/*.joblib
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+*.pyc
+dist/
+models/**/*.joblib
+data/*.parquet
+data/*.sav
+data/*.sas7bdat

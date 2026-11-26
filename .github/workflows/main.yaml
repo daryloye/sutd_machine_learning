@@ -1,0 +1,105 @@
+# CI/CD in the same three stages as the course sample (AWS-CI-CD-Projects):
+#   1. Continuous Integration  - install, pylint, run the 15 tests (GitHub's runner)
+#   2. Continuous Delivery     - build the serve image, push it to Amazon ECR
+#   3. Continuous Deployment   - on the EC2 instance (self-hosted runner): pull and run it
+#
+# GitHub secrets needed (Settings > Secrets and variables > Actions):
+#   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, ECR_REPOSITORY_NAME
+# Optional repository variable MODEL_TRACK: maths (default), common or science.
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "notebooks/**", "reports/**"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  MODEL_TRACK: ${{ vars.MODEL_TRACK || 'maths' }}
+  CONTAINER: student-support
+
+jobs:
+  integration:
+    name: Continuous Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Lint code (pylint, as in the CI/CD lecture)
+        run: |
+          pip install pylint
+          pylint src --disable=C0114,C0115,C0116 --fail-under=8
+      - name: Run unit tests
+        run: python -m pytest -q
+
+  build-and-push-ecr-image:
+    name: Continuous Delivery
+    needs: integration
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the bundled models are committed
+        run: test -f "dist/models/$MODEL_TRACK/manifest.json" || { echo "Commit dist/models/$MODEL_TRACK (run python -m src.serve.bundle)"; exit 1; }
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build, tag and push image to Amazon ECR
+        id: build
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: ${{ secrets.ECR_REPOSITORY_NAME }}
+        run: |
+          IMAGE="$REGISTRY/$REPOSITORY"
+          docker build --build-arg MODEL_TRACK="$MODEL_TRACK" \
+            -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA::7}" .
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA::7}"
+          echo "image=$IMAGE:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  continuous-deployment:
+    name: Continuous Deployment
+    needs: build-and-push-ecr-image
+    runs-on: self-hosted
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Pull the new image
+        run: docker pull "${{ needs.build-and-push-ecr-image.outputs.image }}"
+      - name: Replace the running container
+        run: |
+          # remove the previous version, and anything else holding port 80
+          docker rm -f "$CONTAINER" 2>/dev/null || true
+          docker ps -q --filter "publish=80" | xargs -r docker rm -f
+          docker run -d --restart unless-stopped -p 80:8000 --name "$CONTAINER" \
+            "${{ needs.build-and-push-ecr-image.outputs.image }}"
+      - name: Check the API answers
+        run: |
+          for _ in $(seq 1 30); do
+            curl -fsS localhost/health && exit 0
+            sleep 2
+          done
+          docker logs "$CONTAINER"; exit 1
+      - name: Clean old images
+        run: docker image prune -af --filter "until=24h"
