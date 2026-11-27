@@ -13,5 +13,6 @@ fastapi==0.163.1
 uvicorn==0.54.0
 pydantic==2.13.5
 httpx
+evidently==0.7.23  # monitoring only (src/monitoring); not in the serve image
 pytest==9.1.1
 jupyter

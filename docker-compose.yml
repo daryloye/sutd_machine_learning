@@ -1,5 +1,12 @@
 # Local run of the API image: docker compose up --build
 # Then open http://localhost:8000/docs
+#
+# Monitoring (Evidently): MODEL_TRACK=common docker compose up --build
+#   api           logs every /predict to ./monitoring/logs/predictions.jsonl (production hook)
+#   evidently-ui  dashboard on http://localhost:8001, reads ./monitoring/workspace
+# then on the host: make monitor (and make intervene for the flag list)
+# (On Linux, `mkdir -p monitoring/logs && chmod 777 monitoring/logs` first:
+#  the API runs as uid 10001 and must be able to write the log.)
 services:
   api:
     build:
@@ -12,4 +19,19 @@ services:
       - "8000:8000"
     environment:
       WORKERS: "1"
+      PREDICTION_LOG: /app/logs/predictions.jsonl
+    volumes:
+      - ./monitoring/logs:/app/logs
+    restart: unless-stopped
+
+  evidently-ui:
+    build:
+      context: .
+      target: pipeline   # has evidently from requirements.txt; the serve image does not
+    image: student-support-pipeline
+    command: ["evidently", "ui", "--host", "0.0.0.0", "--port", "8001", "--workspace", "/app/monitoring/workspace"]
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./monitoring/workspace:/app/monitoring/workspace
     restart: unless-stopped

@@ -1,0 +1,29 @@
+# Monitoring and early intervention for the 2025-ready maths model (common track).
+# Reads the artifacts that `make common` produces; never retrains or writes into them.
+#
+#   make monitor     # retrospective evaluation: 2022 held-out test (reference) vs all PISA 2025
+#                    # students (current), scored once with the frozen model; uses 2025 test scores
+#   make intervene   # prospective intervention: flag PISA 2025 students from survey answers only
+#   make monitor-ui  # Evidently UI on http://localhost:8001
+#
+# Thresholds are NOT set here: recall comes from tuning.recall_target (0.80), the
+# structural-missingness cut from max_missing, the fairness sample floor from
+# min_group_size, the decision threshold from the model manifest. Drift uses
+# Evidently's documented per-type defaults.
+base: common_2025.yaml
+
+monitoring:
+  reports_dir: reports/monitoring_common
+  workspace: monitoring/workspace          # git-ignored, read by `evidently ui`
+  project: "At-risk flag - 2025-ready maths model"
+  # Back-link from the companion page (served by `make monitor-page`, port MONITOR_PAGE_PORT
+  # in the Makefile) to the Evidently UI (`make monitor-ui`).
+  ui_url: http://localhost:8001
+  calibration_bins: 10        # risk-score bins in calibration.csv (equal-sized, by risk score)
+  # Confidence intervals reuse evaluation.bootstrap_draws (1,000) and seed from config.yaml.
+  # Production hook: when the API runs with PREDICTION_LOG set, it appends every /predict
+  # request and response here (src/serve/app.py). Nothing in the repo reads it yet.
+  prediction_log: monitoring/logs/predictions.jsonl
+
+intervention:
+  reports_dir: reports/intervention_2025   # git-ignored: a student-level list

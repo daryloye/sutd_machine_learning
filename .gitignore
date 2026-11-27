@@ -11,3 +11,8 @@ models/**/*.joblib
 data/*.parquet
 data/*.sav
 data/*.sas7bdat
+
+# Evidently workspace and API prediction logs (make monitor, PREDICTION_LOG)
+/monitoring/
+# Prospective intervention output: a student-level flag list (make intervene)
+reports/intervention_2025/

@@ -210,3 +210,151 @@ def test_external_test_on_later_cycle(cfg, trained):
         assert "ANXMAT" in metrics["features_missing_in_2025"]
     # the frozen models must not be refitted: thresholds come from the 2022 manifest
     assert metrics["results"]["best, 2025"]["threshold"] == trained["thresholds"][trained["best_classifier"]]
+
+
+def test_offline_monitor_writes_reports(cfg, trained, tmp_path):
+    import json
+    from pathlib import Path
+    from src.monitoring.monitor import run_offline
+    if not (Path(cfg["paths"]["processed_dir"]) / "test.parquet").exists():
+        pytest.skip("needs the trained fixture's processed files")
+    cfg = copy.deepcopy(cfg)
+    later = make_synthetic(cfg, n_students=1200, n_schools=30, later_cycle=True)
+    later.to_parquet(tmp_path / "later.parquet", index=False)
+    cfg["external_test"]["interim"] = str(tmp_path / "later.parquet")
+    cfg["monitoring"] = {"reports_dir": str(tmp_path / "mon"), "workspace": str(tmp_path / "ws"), "project": "t"}
+    summary = run_offline(cfg)
+    out = tmp_path / "mon"
+    for name in ["classification_quality", "data_quality", "data_drift", "data_drift_vs_train",
+                 "prediction_target_drift"]:
+        assert (out / f"{name}.html").exists() and (out / f"{name}.json").exists(), name
+    assert list((out / "fairness").glob("ST004D01T_*.html"))  # one report per group, run on its own rows
+    for name in ["summary.json", "feature_availability.csv", "psi.csv", "fairness_groups.csv"]:
+        assert (out / name).exists(), name
+    assert summary["WARNING"]  # synthetic runs must be stamped
+    recall = next(c for c in summary["checks"] if c["check"] == "recall_2025")
+    assert recall["threshold"] == trained.get("recall_target", cfg["tuning"]["recall_target"])
+    # a question the later survey did not ask is structural and excluded from drift
+    if "ANXMAT" in trained["features"]["numeric"]:
+        assert "ANXMAT" in summary["structural_features"] and "ANXMAT" not in summary["drift_columns"]
+    assert json.loads((out / "summary.json").read_text())["checks"]
+    # detailed report: cohort runs, calibration, intervals, statuses, run metadata
+    for name in ["cohort_2022.html", "cohort_2025.html", "calibration.csv"]:
+        assert (out / name).exists(), name
+    assert {c["status"] for c in summary["checks"]} <= {"PASS", "FAIL", "REPORT ONLY"}
+    low, high = summary["intervals_95"]["2025"]["recall"]
+    assert low <= summary["quality"]["2025"]["recall"] <= high
+    assert summary["metadata"]["decision_threshold"] == trained["thresholds"][trained["best_classifier"]]
+    assert len(summary["metadata"]["model_files"]) == 3  # manifest, classifier, regressor
+    page = (out / "monitoring_dashboard.html").read_text()  # companion views Evidently cannot draw
+    for section in ("Confusion matrix", "Supplementary metrics", "Score reliability",
+                    "Feature drift by statistical method", "Difference from Overall Recall",
+                    "Between-group recall gap"):
+        assert section in page, section
+    assert set(pd.read_csv(out / "calibration.csv")["cohort"]) == {"2022 test", "2025"}
+    fair = pd.read_csv(out / "fairness_groups.csv")
+    assert {"recall_gap", "precision", "n_at_risk"} <= set(fair.columns)
+    # confusion-matrix cells cover every evaluated student exactly once
+    cells = [m["value"] for m in json.loads((out / "cohort_2025.json").read_text())["metrics"]
+             if m["metric_name"].startswith("SumValue(column=cm_")]
+    assert len(cells) == 4 and sum(cells) == summary["n_2025"]
+    # each cell matches the summary rates, so swapped cells would fail
+    q, n = summary["quality"]["2025"], summary["n_2025"]
+    tp, fp, fn, tn = cells  # cm_tp, cm_fp, cm_fn, cm_tn
+    assert tp + fn == round(q["prevalence"] * n) and tp + fp == round(q["flag_rate"] * n)
+    assert tp == round(q["recall"] * (tp + fn)) and tn == n - tp - fp - fn
+    # statuses follow the rule, and every dashboard selector is pinned to this execution
+    # every status follows its rule on the unrounded value and the configured threshold
+    rules = {"recall_2025": lambda v, t: v >= t,
+             "drifted_feature_share_vs_2022_test": lambda v, t: v < t,
+             "prediction_drift_vs_2022_test": lambda v, t: v < t}  # Evidently: drift when >= threshold
+    checked = [c for c in summary["checks"] if c["check"] in rules]
+    assert len(checked) == 3
+    for c in checked:
+        assert c["status"] == ("PASS" if rules[c["check"]](c["value"], c["threshold"]) else "FAIL"), c
+    saved = json.loads((out / "summary.json").read_text())["checks"]
+    assert all(isinstance(c["passed"], bool) for c in saved if c["check"] in rules)  # not "False"
+    from src.monitoring.monitor import get_project
+    _, project = get_project(cfg)
+    selectors = [v for panel in project.dashboard.model().panels for v in panel.values]
+    assert selectors and all(summary["run_id"] in v.tags for v in selectors)
+
+
+def test_prediction_log_writes_jsonl(cfg, trained, monkeypatch, tmp_path):
+    import json
+    from fastapi.testclient import TestClient
+    log_file = tmp_path / "logs" / "predictions.jsonl"
+    monkeypatch.setenv("MODELS_DIR", cfg["paths"]["models_dir"])
+    monkeypatch.setenv("PREDICTION_LOG", str(log_file))
+    from src.serve.app import app
+    with TestClient(app) as client:
+        r = client.post("/predict", json={"features": {"ESCS": -1.0}, "student_id": "b00:2022:1"})
+        assert r.status_code == 200
+    lines = log_file.read_text().splitlines()
+    assert len(lines) == 1
+    row = json.loads(lines[0])
+    # the log keeps the unrounded probability, so it agrees with the flag at the threshold
+    assert row["student_id"] == "b00:2022:1" and round(row["at_risk_probability"], 4) == r.json()["at_risk_probability"]
+    assert "student_id" not in row["features"]
+    # an unwritable log must not cost the caller their prediction
+    monkeypatch.setenv("PREDICTION_LOG", str(log_file / "not_a_dir" / "x.jsonl"))
+    with TestClient(app) as client:
+        assert client.post("/predict", json={"features": {"ESCS": -1.0}}).status_code == 200
+
+
+def test_intervention_uses_no_outcomes(cfg, trained, tmp_path):
+    from src.monitoring.intervene import flag_students, outcome_columns
+    from src.serve.predictor import Predictor
+    later = make_synthetic(cfg, n_students=400, n_schools=10, later_cycle=True)
+    predictor = Predictor(cfg["paths"]["models_dir"])
+    flagged = flag_students(later, predictor, cfg)
+    assert len(flagged) == len(later) and flagged["risk_rank"].tolist() == list(range(1, len(later) + 1))
+    assert not outcome_columns(flagged.columns, cfg) and LABEL not in flagged  # no scores in the output
+    assert (flagged["flag_for_support"] == (flagged["at_risk_probability"] >= predictor.threshold)).all()
+    # the flags cannot depend on outcomes: scrambling every test score changes nothing
+    scrambled = later.copy()
+    for col in outcome_columns(later.columns, cfg):
+        scrambled[col] = scrambled[col].sample(frac=1, random_state=0).to_numpy()
+    assert flag_students(scrambled, predictor, cfg).equals(flagged)
+    # nobody is dropped for a missing score: results are not known yet at intervention time
+    later.loc[:9, cfg["target"]["score"]] = np.nan
+    assert len(flag_students(later, predictor, cfg)) == len(later)
+    # an audit-only column that cannot be computed must not stop the flags
+    assert len(flag_students(later.assign(ESCS=np.nan), predictor, cfg)) == len(later)
+    # a synthetic model scoring a real-looking cohort is still stamped synthetic
+    from src.monitoring.intervene import run_intervention
+    run_cfg = copy.deepcopy(cfg)
+    later.assign(DATA_SOURCE="pisa2025").to_parquet(tmp_path / "cohort.parquet", index=False)
+    run_cfg["external_test"]["interim"] = str(tmp_path / "cohort.parquet")
+    run_cfg["intervention"] = {"reports_dir": str(tmp_path / "intervention")}
+    assert run_intervention(run_cfg)["WARNING"]
+
+
+def test_monitor_helpers_on_known_numbers():
+    from src.monitoring.monitor import FLAG, GROUP_PREFIX, PROBA, _calibration, _fairness_table
+    # group a: 2 at risk, both flagged; group b: 2 at risk, none flagged -> overall recall 0.5
+    frame = pd.DataFrame({GROUP_PREFIX + "G": ["a"] * 4 + ["b"] * 4,
+                          LABEL: [1, 1, 0, 0, 1, 1, 0, 0], FLAG: [1, 1, 1, 0, 0, 0, 0, 0],
+                          PROBA: [0.9, 0.8, 0.7, 0.1, 0.4, 0.3, 0.2, 0.1]})
+    table = _fairness_table(frame, [GROUP_PREFIX + "G"], "x", min_n=4).set_index("group")
+    assert table.loc["a", "recall"] == 1.0 and table.loc["b", "recall"] == 0.0
+    assert table.loc["a", "recall_gap"] == 0.5 and table.loc["b", "recall_gap"] == -0.5  # sign: below cohort < 0
+    assert table.loc["a", "precision"] == 2 / 3 and table.loc["a", "n_at_risk"] == 2
+    calib = _calibration(frame, "x", bins=2)  # lower half: 0.1, 0.1, 0.2, 0.3 -> 1 at risk of 4
+    assert calib["n"].tolist() == [4, 4] and calib["observed_rate"].tolist() == [0.25, 0.75]
+    assert len(_calibration(frame.assign(**{PROBA: 0.5}), "x", bins=10)) == 1  # constant scores
+    # 4 students but only 2 at risk: not enough for recall when min_group_size is 3
+    small = _fairness_table(frame, [GROUP_PREFIX + "G"], "x", min_n=3).set_index("group")
+    assert not small.loc["a", "sufficient"] and small.loc["a", "n_flagged"] == 3
+    assert small.loc["a", "precision_supported"] and not small.loc["b", "precision_supported"]
+
+
+def test_check_pass_rules_at_threshold_boundaries():
+    import numpy as np
+    from src.monitoring.monitor import check_passed
+    # recall passes at or above its target; drift passes only below (Evidently: drift at >= threshold)
+    assert [check_passed("recall", v, 0.8) for v in (0.79, 0.8, 0.81)] == [False, True, True]
+    assert [check_passed("drift", v, 0.5) for v in (0.49, 0.5, 0.51)] == [True, False, False]
+    assert [check_passed("drift", v, 0.1) for v in (0.09, 0.1, 0.15419)] == [True, False, False]
+    assert check_passed("drift", None, 0.5) is False  # missing value never passes
+    assert type(check_passed("recall", np.float64(0.9), 0.8)) is bool  # never a numpy bool
