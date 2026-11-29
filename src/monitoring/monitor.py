@@ -17,8 +17,9 @@ cohort, cohort_2022 and cohort_2025, dated by PISA assessment year for 2022-vs-2
 charts), summary.json (checks with PASS/FAIL, bootstrap intervals, calibration,
 run metadata), feature_availability.csv, psi.csv, fairness_groups.csv (with recall
 gaps) and calibration.csv. Every report also goes to the Evidently workspace, whose
-dashboard has five sections on one page: Evaluation Overview, Classification Quality,
-Intervention Workload, Data and Prediction Drift, Fairness.
+dashboard has sections on one page: Evaluation Overview, Classification Quality,
+Intervention Workload, Data and Prediction Drift. Fairness by group is on the companion
+page (presentation.py) and in the per-group reports.
 
 This is retrospective evaluation: it uses the 2025 test scores. The prospective flag
 list for intervention comes from `make intervene`, which never sees a score.
@@ -57,7 +58,7 @@ from src.data.prepare import LABEL, add_derived_columns
 from src.features.build import feature_frame
 from src.models.evaluate import bootstrap_ci
 from src.models.external_test import PSI_MODERATE, PSI_SIGNIFICANT, feature_availability, psi
-from src.models.train import classification_metrics
+from src.models.train import classification_metrics, regression_metrics
 from src.monitoring.presentation import build_page
 from src.serve.predictor import Predictor
 from src.utils import (
@@ -633,6 +634,10 @@ def run_offline(cfg: dict) -> dict:
     score_col = cfg["target"]["score"]
     q22["mean_signed_error"] = float((ref[SCORE] - test22[score_col].to_numpy()).mean())
     q25["mean_signed_error"] = float((cur[SCORE] - new[score_col].to_numpy()).mean())
+    # Signed errors can cancel out, so the score model's accuracy is reported as MAE and RMSE too.
+    for q, actual, frame in ((q22, test22, ref), (q25, new, cur)):
+        reg = regression_metrics(actual[score_col].to_numpy(), frame[SCORE].to_numpy())
+        q["mae"], q["rmse"] = reg["mae"], reg["rmse"]
     draws, seed = cfg["evaluation"]["bootstrap_draws"], cfg["seed"]
     intervals = {"2022 test": _intervals(ref, draws, seed), "2025": _intervals(cur, draws, seed)}
     calibration = pd.concat(
@@ -759,7 +764,14 @@ def main() -> None:
     cfg = load_config(args.config)
     if "monitoring" not in cfg:
         raise SystemExit("This config has no monitoring block; use configs/monitoring.yaml.")
-    run_offline(cfg)
+    summary = run_offline(cfg)
+    # Every report is saved by now; a non-zero exit lets a scheduler or CI see the failure.
+    failed = [c["check"] for c in summary["checks"] if c["passed"] is False]
+    if failed:
+        raise SystemExit(
+            f"{len(failed)} monitoring check(s) failed: {', '.join(failed)}. "
+            f"All reports were saved to {cfg['monitoring']['reports_dir']}."
+        )
 
 
 if __name__ == "__main__":

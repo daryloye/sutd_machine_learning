@@ -254,6 +254,23 @@ def test_offline_monitor_writes_reports(cfg, trained, tmp_path):
     assert set(pd.read_csv(out / "calibration.csv")["cohort"]) == {"2022 test", "2025"}
     fair = pd.read_csv(out / "fairness_groups.csv")
     assert {"recall_gap", "precision", "n_at_risk"} <= set(fair.columns)
+    # immigrant background is a model feature, so it gets its own card with its own labels
+    if "IMMIG" in set(fair.loc[fair["cohort"] == "2025", "attribute"]):
+        card = page.split("<h3>Immigrant background</h3>")[1].split('<div class="card')[0]
+        assert "Female" not in card and ("Native" in card or "generation" in card)
+    # the score model's accuracy: errors that cancel in the mean still show in MAE and RMSE
+    for cohort in ("2022 test", "2025"):
+        q = summary["quality"][cohort]
+        assert 0 <= q["mae"] <= q["rmse"] and abs(q["mean_signed_error"]) <= q["mae"] + 1e-9
+    assert "Score MAE (points)" in page and "Score RMSE (points)" in page
+    # each cohort's MAE matches the frozen model's own predictions, so swapped cohorts would fail
+    from src.models.train import regression_metrics
+    from src.serve.predictor import Predictor
+    model, score = Predictor(cfg["paths"]["models_dir"]), cfg["target"]["score"]
+    test22 = pd.read_parquet(Path(cfg["paths"]["processed_dir"]) / "test.parquet")
+    expected = regression_metrics(test22[score], model.predict(test22)["predicted_score"])
+    assert summary["quality"]["2022 test"]["mae"] == pytest.approx(expected["mae"])
+    assert summary["quality"]["2022 test"]["rmse"] == pytest.approx(expected["rmse"])
     # confusion-matrix cells cover every evaluated student exactly once
     cells = [m["value"] for m in json.loads((out / "cohort_2025.json").read_text())["metrics"]
              if m["metric_name"].startswith("SumValue(column=cm_")]
@@ -358,3 +375,20 @@ def test_check_pass_rules_at_threshold_boundaries():
     assert [check_passed("drift", v, 0.1) for v in (0.09, 0.1, 0.15419)] == [True, False, False]
     assert check_passed("drift", None, 0.5) is False  # missing value never passes
     assert type(check_passed("recall", np.float64(0.9), 0.8)) is bool  # never a numpy bool
+
+
+def test_monitor_exits_nonzero_when_a_check_fails(monkeypatch):
+    import sys
+    from src.monitoring import monitor
+    monkeypatch.setattr(sys, "argv", ["monitor", "--config", "configs/monitoring.yaml"])
+
+    def run(passed):
+        monkeypatch.setattr(monitor, "run_offline", lambda cfg: {"checks": [
+            {"check": "recall_2025", "passed": passed},
+            {"check": "structural_features", "passed": None}]})  # report-only never fails
+        monitor.main()
+
+    run(True)  # all checks pass: normal return, exit code 0
+    with pytest.raises(SystemExit) as failed:
+        run(False)
+    assert "recall_2025" in str(failed.value.code)  # a message, which Python exits with as code 1

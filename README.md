@@ -221,19 +221,20 @@ Both use the frozen model and the decision threshold from its manifest. Nothing 
 | Primary | Classification quality: recall, false-negative rate, precision, macro F1, balanced accuracy, PR-AUC, ROC-AUC, confusion matrix | recall ≥ 0.80, `tuning.recall_target`. The rest are reported only |
 | Primary | Schema and data quality: features absent or more than 40% missing in 2025 are *structural* changes and are left out of drift | `max_missing` |
 | Primary | Data drift per feature, against the 2022 test and the 2022 train sets | Evidently defaults for samples over 1,000: normed Wasserstein (numeric), Jensen–Shannon (categorical), 0.1; dataset drift when half the columns drift. PSI (0.1 / 0.2) is reported alongside |
-| Secondary | Prediction and target drift: risk score, flag rate, actual at-risk rate, mean signed error | reported only |
+| Secondary | Prediction and target drift: risk score, flag rate, actual at-risk rate; score model error as mean signed error, MAE and RMSE (signed errors can cancel, so MAE and RMSE show the accuracy) | reported only |
 | Supplementary | Recall, false-negative rate and precision by gender, immigrant background and ESCS quartile, each group run on its own rows | groups under `min_group_size` (30) are marked as too small |
 
-A failed check is logged as a warning and shown in the report; it does not stop anything.
+A failed check is logged as a warning and shown in the report. Once every report is saved, the monitor command names the failed checks and exits with code 1, so `make monitor` exits non-zero and a scheduler or CI job sees the failure. On the real data recall fails, so `make: *** [monitor] Error 1` (make reporting the command's code 1) is the expected ending: it means a check failed, not that the run crashed.
 
-The Evidently dashboard (`make monitor-ui`, http://localhost:8001) opens with the headline tiles (recall, false-negative rate, share of features drifted, rows evaluated) and a reference-vs-current chart, followed by four sections. The self-hosted Evidently 0.7.23 UI does not display dashboard tabs, so each section starts with a header panel:
+The Evidently dashboard (`make monitor-ui`, http://localhost:8001) opens with the headline tiles (recall, false-negative rate, share of features drifted, rows evaluated) and a reference-vs-current chart, followed by three sections. The self-hosted Evidently 0.7.23 UI does not display dashboard tabs, so each section starts with a header panel:
 
 | Section | Shows |
 | --- | --- |
 | Classification Quality | recall, precision, exact TP / FP / FN / TN counts; PR-AUC, macro F1 and balanced accuracy with 95% intervals, ROC-AUC, Brier score and the highest-score calibration bin, for the current and reference data |
 | Intervention Workload | rows flagged and their split by observed label (TP, FP, FN); flag rate vs positive-class rate, reference vs current |
 | Data and Prediction Drift | share of features drifted, prediction drift, ESCS missing share, positive-class rate; structural features and the largest PSI shifts |
-| Fairness | recall per gender and ESCS group, including rows with no ESCS; a panel with each group's size, positives, recall gap and precision |
+
+Fairness is on the companion page (`make monitor-page`): recall per gender, immigrant background and ESCS quartile, including rows with no answer, with each group's size, positives, recall gap and precision. All three are model inputs, or derived from one (ESCS quartiles). Each group also has its own Evidently report under the Reports tab.
 
 Panel comments are generic: what each metric measures and its configured threshold. Outcomes come only from the run: the metric values, and PASS or FAIL in the titles of checked metrics (recall against `tuning.recall_target`, drifted share against Evidently's dataset-drift share). Model and run details (classifier, version hash, threshold, run id, time, git commit, coverage) are in `summary.json` under `metadata`.
 
@@ -243,7 +244,7 @@ The intervals are unweighted bootstraps over students for this frozen model and 
 
 The risk score ranks students; it is not a calibrated probability. The model was trained with class weights, so in `calibration.csv` the predicted risk sits well above the observed at-risk share in the low-risk bins.
 
-Results on the real PISA data: recall 0.750 → 0.6128 (below the 0.80 target), PR-AUC 0.257 → 0.377, at-risk rate 7.9% → 11.7%, and 62.5% of features drifted against the 2022 test. The largest shifts are FEELSAFE (PSI 1.41), STAFFSHORT (0.50), TEACHSUP (0.25) and SCH_MEAN_ESCS (0.25). Recall is much lower for at-risk students from advantaged homes (top ESCS quartiles) than for those from disadvantaged homes.
+Results on the real PISA data: recall 0.750 → 0.6128 (below the 0.80 target), PR-AUC 0.257 → 0.377, at-risk rate 7.9% → 11.7%, and 62.5% of features drifted against the 2022 test. The largest shifts are FEELSAFE (PSI 1.41), STAFFSHORT (0.50), TEACHSUP (0.25) and SCH_MEAN_ESCS (0.25). Recall is much lower for at-risk students from advantaged homes (top ESCS quartiles) than for those from disadvantaged homes. By immigrant background, recall is 63.7% for native students, 42.6% for second-generation and 32.7% for first-generation students. The score model's MAE rises from 62.8 to 72.5 points (RMSE 80.1 → 93.5), and it over-predicts 2025 scores by 28.7 points on average.
 
 Even on the 2022 test the model reached 0.75 rather than 0.80: the threshold was set at exactly 80% recall on the 25 validation schools and did not carry over to 25 different schools. The further drop on 2025 is expected. Maths was the focus subject in 2022 and a minor one in 2025, so the 2025 maths scores rest on fewer questions, the maths-attitude questions were not asked, and the at-risk share rose. Monitoring shows that the model misses its target on the new cohort and by how much; the action is to retrain on 2025.
 
@@ -257,7 +258,7 @@ These git-ignored files must come from the machine that trained the model: `mode
 
 ```bash
 pip install -r requirements.txt     # adds evidently==0.7.23 (pipeline only, never the serve image)
-make monitor                        # retrospective evaluation -> reports/monitoring_common/
+make monitor                        # retrospective evaluation -> reports/monitoring_common/ (exits non-zero if a check fails)
 make intervene                      # prospective flags -> reports/intervention_2025/ (git-ignored)
 make monitor-ui                     # dashboard on http://localhost:8001
 make monitor-page                   # companion page on http://localhost:8002/monitoring_dashboard.html

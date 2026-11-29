@@ -39,8 +39,24 @@ def _describe(code: str) -> str:
 
 NEUTRAL, CURRENT, REFERENCE = "#4A6FA5", "#2F5D8C", "#A7B4C2"
 GOOD, BAD, WARN, MUTED = "#2E7D32", "#C0392B", "#D98E04", "#6B7785"
-GROUP_NAMES = {"ST004D01T": "Gender", "ESCS_QUARTILE": "Socio-economic quartile (ESCS)"}
-GROUP_LABELS = {"1.0": "Female", "2.0": "Male", "missing": "No ESCS"}
+# Audit attributes shown on the page: model features (or derived from one, as ESCS quartiles are).
+GROUP_NAMES = {
+    "ST004D01T": "Gender",
+    "ESCS_QUARTILE": "Socio-economic quartile (ESCS)",
+    "IMMIG": "Immigrant background",
+}
+# Labels per attribute, because the same code means different things (1.0 = Female / Native).
+# IMMIG follows the PISA coding: 1 native, 2 second-generation, 3 first-generation.
+GROUP_LABELS = {
+    "ST004D01T": {"1.0": "Female", "2.0": "Male", "missing": "Not reported"},
+    "ESCS_QUARTILE": {"missing": "No ESCS"},
+    "IMMIG": {"1.0": "Native", "2.0": "Second generation", "3.0": "First generation",
+              "missing": "Not reported"},
+}
+
+
+def _label(attr: str, group) -> str:
+    return GROUP_LABELS.get(attr, {}).get(str(group), str(group))
 # check id -> (display name, rule shown, value is a proportion)
 CHECKS = {
     "recall_2025": ("Recall", ">=", True),
@@ -54,6 +70,8 @@ METRICS = [
     ("balanced_accuracy", "Balanced accuracy", True, True),
     ("roc_auc", "ROC-AUC", True, False),
     ("brier", "Brier score", False, False),
+    ("mae", "Score MAE (points)", False, False),
+    ("rmse", "Score RMSE (points)", False, False),
 ]
 RC = {"font.size": 12, "axes.labelsize": 12, "xtick.labelsize": 11, "ytick.labelsize": 12}
 CSS = """
@@ -274,11 +292,13 @@ def drift_figure(drift: pd.DataFrame) -> str:
     return _img(fig)
 
 
-def fairness_figure(rows: pd.DataFrame, overall: float, target: float, title: str) -> str:
+def fairness_figure(
+    rows: pd.DataFrame, overall: float, target: float, title: str, attr: str
+) -> str:
     """Recall per eligible group on a 0-100% scale. Lines: overall recall, and the overall recall
     target for context only (it is not a subgroup threshold)."""
     rows = rows.iloc[::-1]
-    labels = [GROUP_LABELS.get(str(g), str(g)) for g in rows["group"]]
+    labels = [_label(attr, g) for g in rows["group"]]
     fig, ax = plt.subplots(figsize=(12, 0.42 * len(rows) + 1.1))
     ax.barh(labels, rows["recall"], color=NEUTRAL, height=0.6)
     ax.axvline(overall, color=MUTED, lw=1.2, ls="--")
@@ -303,23 +323,23 @@ def fairness_figure(rows: pd.DataFrame, overall: float, target: float, title: st
     return _img(fig)
 
 
-def between_group_gap(eligible: pd.DataFrame) -> str:
+def between_group_gap(eligible: pd.DataFrame, attr: str) -> str:
     """Largest minus smallest recall among eligible groups, naming both groups."""
     if len(eligible) < 2:
         return '<p class="gap">Between-group recall gap: n/a <span>(fewer than two eligible groups)</span></p>'
     high, low = eligible.loc[eligible["recall"].idxmax()], eligible.loc[eligible["recall"].idxmin()]
-    name = lambda r: GROUP_LABELS.get(str(r["group"]), str(r["group"]))  # noqa: E731
+    name = lambda r: _label(attr, r["group"])  # noqa: E731
     return (
         f'<p class="gap">Between-group recall gap: {100 * (high["recall"] - low["recall"]):.1f} pp '
         f'<span>({name(high)} {_pct(high["recall"])} vs {name(low)} {_pct(low["recall"])})</span></p>'
     )
 
 
-def fairness_table(rows: pd.DataFrame, min_n: int) -> str:
+def fairness_table(rows: pd.DataFrame, min_n: int, attr: str) -> str:
     """Student count, at-risk count, recall, precision and difference from overall recall."""
     body = []
     for r in rows.itertuples():
-        name = html.escape(GROUP_LABELS.get(str(r.group), str(r.group)))
+        name = html.escape(_label(attr, r.group))
         name += "" if r.sufficient else " (too few)"
         precision = (
             _pct(r.precision) if r.precision_supported else f"N/A — fewer than {min_n} flagged"
@@ -381,11 +401,11 @@ def _render_page(reports_dir: str | Path, cfg: dict) -> Path:
         eligible = rows[rows["sufficient"]]
         target = cfg["tuning"]["recall_target"]
         chart = (
-            fairness_figure(eligible, cur["recall"], target, title) if not eligible.empty else ""
+            fairness_figure(eligible, cur["recall"], target, title, attr) if not eligible.empty else ""
         )
         fairness_cards.append(
-            f'<div class="card wide fair"><h3>{title}</h3>{between_group_gap(eligible)}'
-            f"{chart}{fairness_table(rows, min_n)}</div>"
+            f'<div class="card wide fair"><h3>{title}</h3>{between_group_gap(eligible, attr)}'
+            f"{chart}{fairness_table(rows, min_n, attr)}</div>"
         )
 
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
