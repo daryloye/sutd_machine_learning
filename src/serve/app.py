@@ -14,6 +14,7 @@ import logging
 import os
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Union
 
@@ -194,6 +195,8 @@ class StudentFeatures(BaseModel):
     """Survey answers for one student. Any question may be left out; it is then imputed."""
     features: dict[str, Optional[Union[float, str]]] = Field(
         ..., description="Question name -> value. See GET /features for names and typical values.")
+    student_id: Optional[str] = Field(
+        None, description="Optional id, only written to the prediction log to join labels later. Never a feature.")
 
 
 class Prediction(BaseModel):
@@ -231,7 +234,7 @@ def predict(student: StudentFeatures = Body(..., openapi_examples=EXAMPLES)) -> 
     if not known.intersection(student.features):
         raise HTTPException(status_code=422, detail="No recognised feature supplied. See GET /features.")
     out = p.predict(pd.DataFrame([student.features])).iloc[0]
-    return Prediction(
+    result = Prediction(
         predicted_score=round(float(out.predicted_score), 1),
         at_risk_probability=round(float(out.at_risk_probability), 4),
         flag_for_support=bool(out.flag_for_support),
@@ -239,6 +242,25 @@ def predict(student: StudentFeatures = Body(..., openapi_examples=EXAMPLES)) -> 
         unknown_features=unknown,
         model_data_source=str(p.manifest.get("data_source")),
     )
+    log_path = os.environ.get("PREDICTION_LOG")
+    if log_path:  # monitoring hook: one JSON line per prediction (configs/monitoring.yaml prediction_log)
+        try:
+            _log_prediction(Path(log_path), student, result, p, float(out.at_risk_probability))
+        except OSError as exc:  # monitoring must never cost the caller their prediction
+            log.warning("Prediction log not written (%s): %s", log_path, exc)
+    return result
+
+
+def _log_prediction(path: Path, student: StudentFeatures, result: Prediction, p: Predictor, proba: float) -> None:
+    """Append the request and the response to a JSONL file. The probability is unrounded,
+    so it agrees with flag_for_support at the threshold."""
+    line = {"ts": datetime.now(timezone.utc).isoformat(), "model": model_label(p.manifest),
+            "student_id": student.student_id, "features": student.features,
+            "at_risk_probability": proba, "flag_for_support": result.flag_for_support,
+            "predicted_score": result.predicted_score, "threshold": result.threshold}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(line) + "\n")
 
 
 @app.get("/features", tags=["About the model"], summary="Questions this model uses")
