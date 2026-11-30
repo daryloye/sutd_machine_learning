@@ -1,29 +1,4 @@
-"""Offline monitoring with Evidently AI: PISA 2022 test (reference) vs PISA 2025 (current).
-
-The frozen models, fitted pipeline and decision threshold are loaded exactly
-as the API loads them (src.serve.predictor.Predictor). Nothing is refitted and
-nothing under models/ or the training reports is written.
-
-Checks, in priority order (see configs/monitoring.yaml):
-    1 classification quality   recall >= tuning.recall_target is the only pass/fail rule
-    2a schema / data quality    structural = absent in 2025 or missing share > max_missing
-    2b data drift               Evidently per-type defaults, vs 2022 test and vs 2022 train
-    3 prediction / target drift report only
-    4 fairness by group         report only; a group needs min_group_size students and at-risk
-                                students for recall, and min_group_size flagged for precision
-
-Writes <monitoring.reports_dir>/: one HTML + JSON per report (including one run per
-cohort, cohort_2022 and cohort_2025, dated by PISA assessment year for 2022-vs-2025
-charts), summary.json (checks with PASS/FAIL, bootstrap intervals, calibration,
-run metadata), feature_availability.csv, psi.csv, fairness_groups.csv (with recall
-gaps) and calibration.csv. Every report also goes to the Evidently workspace, whose
-dashboard has sections on one page: Evaluation Overview, Classification Quality,
-Intervention Workload, Data and Prediction Drift. Fairness by group is on the companion
-page (presentation.py) and in the per-group reports.
-
-This is retrospective evaluation: it uses the 2025 test scores. The prospective flag
-list for intervention comes from `make intervene`, which never sees a score.
-
+"""
 Usage:
     python -m src.monitoring.monitor --config configs/monitoring.yaml
 """
@@ -73,13 +48,10 @@ from src.utils import (
 log = get_logger("monitor")
 
 GROUP_PREFIX = (
-    "group_"  # audit columns are copied, so a feature that is also an audit group keeps its NaNs
+    "group_"
 )
 PROBA, FLAG, SCORE = "at_risk_probability", "flag", "predicted_score"
-# Evidently DataDriftPreset default: the dataset counts as drifted when at least
-# half of the columns drift. Documented default, not tuned on this data.
-EVIDENTLY_DRIFT_SHARE = 0.5
-# Confusion-matrix cells as 0/1 columns, so Evidently counts them natively (SumValue).
+# Thresholds are Evidently's defaults for numeric and categorical columns, used in the data drift reports.
 CM = {
     "cm_tp": "flagged, at risk (TP)",
     "cm_fp": "flagged, not at risk (FP)",
@@ -223,7 +195,7 @@ def _metadata(
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         commit = "unknown"
-    import evidently  # pylint: disable=import-outside-toplevel
+    import evidently
 
     return {
         "model": predictor.manifest["best_classifier"],
@@ -264,11 +236,9 @@ def _fairness_table(
                     "n_at_risk": len(pos),
                     "recall": recall,
                     "fnr": 1 - recall,
-                    "recall_gap": recall - overall,  # negative = this group is caught less often
+                    "recall_gap": recall - overall,  # negative means caught less
                     "precision": flagged[LABEL].mean() if len(flagged) else np.nan,
                     "n_flagged": len(flagged),
-                    # recall is a share of at-risk students, precision a share of flagged
-                    # students: each needs min_group_size of its own denominator
                     "sufficient": len(g) >= min_n and len(pos) >= min_n,
                     "precision_supported": len(flagged) >= min_n,
                 }
@@ -311,14 +281,6 @@ def _status(summary: dict, check: str) -> str:
 
 
 def _dashboard(project, summary: dict, cfg: dict) -> None:
-    """Compact dashboard: four sections, each led by a KPI row whose title names the section.
-
-    Evidently 0.7.23 layout limits shape it: panels are full or half width; a counter shows
-    several values side by side only when they come from one run; colours, panel heights and
-    tabs cannot be set. Comments explain metrics for at-risk identification and never state
-    results; outcomes come from the values and the PASS/FAIL in titles of checked metrics.
-    """
-    # pylint: disable=import-outside-toplevel
     from evidently.sdk.panels import (
         PanelMetric,
         counter_panel,
@@ -341,11 +303,7 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
     cohort = ["cohort", "2025"]
     counters(
         f"Classification Quality · recall target {target:.0%}{_status(summary, 'recall_2025')}",
-        "Recall: proportion of at-risk students flagged. Precision: proportion of flagged "
-        "students who are at risk. FNR: proportion of at-risk students not flagged. "
-        "Students evaluated: number with a known outcome. "
-        f"Model {summary['metadata']['model_version']} · run {summary['metadata']['run_at']} · "
-        f"git {summary['metadata']['git_commit']}.",
+        "How well does the model identify at risk students?",
         [
             value("Recall", cohort, "Recall"),
             value("Precision", cohort, "Precision"),
@@ -357,7 +315,7 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
     counters(
         f"At-risk students · maths score below {cut}",
         "Number of students below the cut score, how many the model correctly identifies and how "
-        "many it misses. Recall = correctly identified / at risk.",
+        "many it misses.",
         [
             value("CategoryCount", cohort, "At risk", column=LABEL, value_type="count"),
             value("SumValue", cohort, "Correctly Identified", column="cm_tp"),
@@ -369,8 +327,7 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
     counters(
         f"Data Drift · {summary['monitored_features']} features monitored · limit "
         f"{_check(summary, 'drifted_feature_share_vs_2022_test')['threshold']:.0%}{drift_check}",
-        "Proportion and number of student characteristics whose distribution differs from "
-        "the reference cohort.",
+        "Check if input data distributions changed.",
         [
             value("DriftedColumnsCount", ["data_drift"], "Feature Drift Share", value_type="share"),
             value("DriftedColumnsCount", ["data_drift"], "Features Drifted", value_type="count"),
@@ -379,8 +336,7 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
     )
     counters(
         f"Data Quality · {summary['missing_value_share']:.1%} of feature values missing",
-        "Number of missing feature values in the current cohort, and proportion of students "
-        "without a socio-economic index (ESCS).",
+        "Data quality checks for missing feature values in the current dataset",
         [
             value(
                 "DatasetMissingValueCount",
@@ -402,8 +358,9 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
     pred = _check(summary, "prediction_drift_vs_2022_test")
     counters(
         f"Prediction Drift · limit {pred['threshold']}{_status(summary, pred['check'])}",
-        "Prediction Drift: how far the model's risk scores for the current cohort have moved "
-        f"from the reference cohort, measured by {pred['method']} (0 = identical); fails at "
+        "How much the distribution of predicted risk scores differs between training "
+        "and unseen data, measured by "
+        f"{pred['method']} (0 = identical); fails at "
         "or above the limit. Students Flagged: number the model flags for support.",
         [
             value("ValueDrift", target_run, "Prediction Drift", column=PROBA),
@@ -415,8 +372,7 @@ def _dashboard(project, summary: dict, cfg: dict) -> None:
         return f"PISA {source[4:]}" if str(source).startswith("pisa") else str(source)
 
     shared = (
-        "Flag rate: proportion of students the model flags. At-risk rate: proportion of "
-        "students actually at risk."
+        "Compares actual at-risk rates against model flag rates across cohorts."
     )
     for role, tag, source in (
         ("reference", "2022 test", summary["data_source_train"]),
@@ -533,7 +489,8 @@ def run_offline(cfg: dict) -> dict:
         "prediction_target_drift": (
             Report(
                 [
-                    *(ValueDrift(column=c) for c in (PROBA, FLAG, LABEL, SCORE)),
+                    ValueDrift(column=PROBA, threshold=mon["prediction_drift_threshold"]),
+                    *(ValueDrift(column=c) for c in (FLAG, LABEL, SCORE)),
                     CategoryCount(column=FLAG, category=1),  # flag rate
                     CategoryCount(column=LABEL, category=1),
                 ]
@@ -630,7 +587,6 @@ def run_offline(cfg: dict) -> dict:
     fairness.to_csv(out_dir / "fairness_groups.csv", index=False)
 
     q22, q25 = _extras(ref, threshold), _extras(cur, threshold)
-    # Positive = the regressor over-predicts the cohort's scores (report only).
     score_col = cfg["target"]["score"]
     q22["mean_signed_error"] = float((ref[SCORE] - test22[score_col].to_numpy()).mean())
     q25["mean_signed_error"] = float((cur[SCORE] - new[score_col].to_numpy()).mean())

@@ -6,10 +6,10 @@
 #   make intervene   # prospective intervention: flag PISA 2025 students from survey answers only
 #   make monitor-ui  # Evidently UI on http://localhost:8001
 #
-# Thresholds are NOT set here: recall comes from tuning.recall_target (0.80), the
-# structural-missingness cut from max_missing, the fairness sample floor from
-# min_group_size, the decision threshold from the model manifest. Drift uses
-# Evidently's documented per-type defaults.
+# Recall comes from tuning.recall_target (0.80), the structural-missingness cut
+# from max_missing, the fairness sample floor from min_group_size, and the
+# decision threshold from the model manifest. Feature drift uses Evidently's
+# per-type defaults; prediction_drift_threshold sets the risk-score drift limit.
 base: common_2025.yaml
 
 monitoring:
@@ -20,6 +20,7 @@ monitoring:
   # in the Makefile) to the Evidently UI (`make monitor-ui`).
   ui_url: http://localhost:8001
   calibration_bins: 10        # risk-score bins in calibration.csv (equal-sized, by risk score)
+  prediction_drift_threshold: 0.1
   # Confidence intervals reuse evaluation.bootstrap_draws (1,000) and seed from config.yaml.
   # Production hook: when the API runs with PREDICTION_LOG set, it appends every /predict
   # request and response here (src/serve/app.py). Nothing in the repo reads it yet.

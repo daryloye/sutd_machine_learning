@@ -222,7 +222,10 @@ def test_offline_monitor_writes_reports(cfg, trained, tmp_path):
     later = make_synthetic(cfg, n_students=1200, n_schools=30, later_cycle=True)
     later.to_parquet(tmp_path / "later.parquet", index=False)
     cfg["external_test"]["interim"] = str(tmp_path / "later.parquet")
-    cfg["monitoring"] = {"reports_dir": str(tmp_path / "mon"), "workspace": str(tmp_path / "ws"), "project": "t"}
+    cfg["monitoring"] = {
+        "reports_dir": str(tmp_path / "mon"), "workspace": str(tmp_path / "ws"),
+        "project": "t", "prediction_drift_threshold": 0.2,
+    }
     summary = run_offline(cfg)
     out = tmp_path / "mon"
     for name in ["classification_quality", "data_quality", "data_drift", "data_drift_vs_train",
@@ -234,6 +237,14 @@ def test_offline_monitor_writes_reports(cfg, trained, tmp_path):
     assert summary["WARNING"]  # synthetic runs must be stamped
     recall = next(c for c in summary["checks"] if c["check"] == "recall_2025")
     assert recall["threshold"] == trained.get("recall_target", cfg["tuning"]["recall_target"])
+    drift_report = json.loads((out / "prediction_target_drift.json").read_text())
+    probability_drift = next(
+        m for m in drift_report["metrics"]
+        if m["config"].get("column") == "at_risk_probability"
+    )
+    assert probability_drift["config"]["threshold"] == 0.2
+    drift_check = next(c for c in summary["checks"] if c["check"] == "prediction_drift_vs_2022_test")
+    assert drift_check["threshold"] == 0.2
     # a question the later survey did not ask is structural and excluded from drift
     if "ANXMAT" in trained["features"]["numeric"]:
         assert "ANXMAT" in summary["structural_features"] and "ANXMAT" not in summary["drift_columns"]
