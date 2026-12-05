@@ -1,0 +1,353 @@
+{
+  "WARNING": null,
+  "data_source_train": "pisa2022",
+  "data_source_current": "pisa2025",
+  "threshold": 0.5087120308844698,
+  "n_2022_test": 1058,
+  "n_2025": 6551,
+  "checks": [
+    {
+      "check": "recall_2025",
+      "value": 0.6127770534550195,
+      "threshold": 0.8,
+      "passed": false,
+      "source": "configs/config.yaml tuning.recall_target",
+      "status": "FAIL"
+    },
+    {
+      "check": "drifted_feature_share_vs_2022_test",
+      "value": 0.625,
+      "threshold": 0.5,
+      "passed": false,
+      "source": "Evidently DataDriftPreset default drift_share",
+      "status": "FAIL"
+    },
+    {
+      "check": "prediction_drift_vs_2022_test",
+      "value": 0.15419252053382132,
+      "threshold": 0.1,
+      "passed": false,
+      "source": "Evidently ValueDrift default (Wasserstein distance (normed))",
+      "method": "Wasserstein distance (normed)",
+      "status": "FAIL"
+    },
+    {
+      "check": "structural_features",
+      "value": 0,
+      "threshold": null,
+      "passed": null,
+      "source": "report only; structural = absent or missing share > max_missing (0.4)",
+      "status": "REPORT ONLY"
+    }
+  ],
+  "structural_features": [],
+  "drift_columns": [
+    "ESCS",
+    "HISEI",
+    "PAREDINT",
+    "HOMEPOS",
+    "AGE",
+    "GRADE",
+    "EXERPRAC",
+    "WORKPAY",
+    "SKIPPING",
+    "TARDYSD",
+    "BELONG",
+    "BULLIED",
+    "FEELSAFE",
+    "TEACHSUP",
+    "FAMSUP",
+    "CLSIZE",
+    "EDUSHORT",
+    "STAFFSHORT",
+    "SCH_MEAN_ESCS",
+    "ST004D01T",
+    "IMMIG",
+    "HISCED",
+    "REPEAT",
+    "SCHLTYPE"
+  ],
+  "quality": {
+    "2022 test": {
+      "pr_auc": 0.2567875260473653,
+      "recall": 0.75,
+      "precision": 0.21575342465753425,
+      "fnr": 0.25,
+      "flag_rate": 0.27599243856332706,
+      "prevalence": 0.07939508506616257,
+      "balanced_accuracy": 0.7574435318275154,
+      "macro_f1": 0.5957141110295916,
+      "roc_auc": 0.8130439033929793,
+      "brier": 0.168647357675891,
+      "mean_signed_error": 10.662144575261037,
+      "mae": 62.790117678360595,
+      "rmse": 80.13701350067306
+    },
+    "2025": {
+      "pr_auc": 0.37714825718172135,
+      "recall": 0.6127770534550195,
+      "precision": 0.3164983164983165,
+      "fnr": 0.38722294654498046,
+      "flag_rate": 0.22668294916806594,
+      "prevalence": 0.11708136162417951,
+      "balanced_accuracy": 0.7186464797012304,
+      "macro_f1": 0.6482425452848876,
+      "roc_auc": 0.8086732991789607,
+      "brier": 0.1436694625474486,
+      "mean_signed_error": 28.736891834262725,
+      "mae": 72.46373109911904,
+      "rmse": 93.54550902660246
+    }
+  },
+  "intervals_95": {
+    "2022 test": {
+      "recall": [
+        0.6588235294117647,
+        0.8453806502775575
+      ],
+      "precision": [
+        0.17275191848767021,
+        0.26530983302411876
+      ],
+      "pr_auc": [
+        0.18973302087915858,
+        0.3509784929954441
+      ],
+      "balanced_accuracy": [
+        0.7113760548598013,
+        0.8057195261487949
+      ],
+      "macro_f1": [
+        0.5629358557935111,
+        0.629991500344368
+      ]
+    },
+    "2025": {
+      "recall": [
+        0.5788066128132354,
+        0.6486239094557392
+      ],
+      "precision": [
+        0.29356259498480247,
+        0.3398267047947644
+      ],
+      "pr_auc": [
+        0.3446249521614953,
+        0.4165301924346657
+      ],
+      "balanced_accuracy": [
+        0.7010900334604415,
+        0.7376633680733815
+      ],
+      "macro_f1": [
+        0.6336030215436934,
+        0.662901951127823
+      ]
+    }
+  },
+  "bootstrap_draws": 1000,
+  "calibration": {
+    "bins": 10,
+    "brier": {
+      "2022 test": 0.168647357675891,
+      "2025": 0.1436694625474486
+    },
+    "file": "calibration.csv",
+    "top_bin_2025": {
+      "cohort": "2025",
+      "bin": 10,
+      "n": 655,
+      "mean_predicted": 0.8252726998833964,
+      "observed_rate": 0.416793893129771
+    }
+  },
+  "metadata": {
+    "model": "logistic_regression",
+    "model_version": "e0f17c6fc8ba",
+    "model_files": [
+      "manifest.json",
+      "clf_logistic_regression.joblib",
+      "reg_ridge.joblib"
+    ],
+    "model_trained_on": "pisa2022",
+    "manifest_date": "2026-11-27",
+    "decision_threshold": 0.5087120308844698,
+    "git_commit": "6a99917",
+    "evidently": "0.7.23",
+    "run_at": "2026-11-30 16:39 +08",
+    "reference": "PISA 2022 held-out test, 1,058 students",
+    "current": "PISA 2025, 6,551 students",
+    "coverage_students": 1.0,
+    "coverage_features": 1.0
+  },
+  "psi_top": [
+    {
+      "feature": "FEELSAFE",
+      "psi": 1.4067695788101482,
+      "moderate_above": 0.1,
+      "significant_above": 0.2
+    },
+    {
+      "feature": "STAFFSHORT",
+      "psi": 0.4968871339294636,
+      "moderate_above": 0.1,
+      "significant_above": 0.2
+    },
+    {
+      "feature": "TEACHSUP",
+      "psi": 0.2546205862586135,
+      "moderate_above": 0.1,
+      "significant_above": 0.2
+    },
+    {
+      "feature": "SCH_MEAN_ESCS",
+      "psi": 0.2494533457274449,
+      "moderate_above": 0.1,
+      "significant_above": 0.2
+    },
+    {
+      "feature": "FAMSUP",
+      "psi": 0.1408124601801598,
+      "moderate_above": 0.1,
+      "significant_above": 0.2
+    }
+  ],
+  "run_id": "run-20261130T163907",
+  "monitored_features": 24,
+  "missing_value_share": 0.01479417900574976,
+  "feature_drift": [
+    [
+      "SCH_MEAN_ESCS",
+      0.39925410692677626
+    ],
+    [
+      "HISCED",
+      0.3964986414255153
+    ],
+    [
+      "FEELSAFE",
+      0.36398395179032944
+    ],
+    [
+      "FAMSUP",
+      0.28911948910182095
+    ],
+    [
+      "BULLIED",
+      0.25760805149412636
+    ],
+    [
+      "TEACHSUP",
+      0.24883255304595228
+    ],
+    [
+      "BELONG",
+      0.23222165458019509
+    ],
+    [
+      "EXERPRAC",
+      0.2055354196851708
+    ],
+    [
+      "EDUSHORT",
+      0.17126352051316093
+    ],
+    [
+      "ESCS",
+      0.1686281572656908
+    ],
+    [
+      "HOMEPOS",
+      0.16735509097434462
+    ],
+    [
+      "PAREDINT",
+      0.13930584248402766
+    ],
+    [
+      "CLSIZE",
+      0.1361070946232733
+    ],
+    [
+      "STAFFSHORT",
+      0.13440101082652156
+    ],
+    [
+      "HISEI",
+      0.10465147013234713
+    ],
+    [
+      "WORKPAY",
+      0.07428620046925354
+    ],
+    [
+      "AGE",
+      0.06791527040632364
+    ],
+    [
+      "IMMIG",
+      0.06442242753001194
+    ],
+    [
+      "ST004D01T",
+      0.051890050928770186
+    ],
+    [
+      "SCHLTYPE",
+      0.04205441029697391
+    ],
+    [
+      "SKIPPING",
+      0.027236374734207237
+    ],
+    [
+      "GRADE",
+      0.017735692893130612
+    ],
+    [
+      "TARDYSD",
+      0.013945767391393752
+    ],
+    [
+      "REPEAT",
+      0.0037521120697798084
+    ]
+  ],
+  "insufficient_groups": [
+    {
+      "cohort": "2022 test",
+      "attribute": "IMMIG",
+      "group": "2.0"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "IMMIG",
+      "group": "3.0"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "IMMIG",
+      "group": "missing"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "ESCS_QUARTILE",
+      "group": "Q2"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "ESCS_QUARTILE",
+      "group": "Q3"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "ESCS_QUARTILE",
+      "group": "Q4 (highest)"
+    },
+    {
+      "cohort": "2022 test",
+      "attribute": "ESCS_QUARTILE",
+      "group": "missing"
+    }
+  ]
+}
