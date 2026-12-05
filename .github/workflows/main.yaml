@@ -5,7 +5,7 @@
 #
 # GitHub secrets needed (Settings > Secrets and variables > Actions):
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, ECR_REPOSITORY_NAME
-# Optional repository variable MODEL_TRACK: maths (default), common or science.
+# Optional repository variable MODEL_TRACK: common (default), maths or science.
 name: ci-cd
 
 on:
@@ -84,16 +84,24 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
       - name: Login to Amazon ECR
+        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
+      # The image name is rebuilt here rather than passed from the previous job:
+      # GitHub drops job outputs that contain a secret (the repository name).
       - name: Pull the new image
-        run: docker pull "${{ needs.build-and-push-ecr-image.outputs.image }}"
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: ${{ secrets.ECR_REPOSITORY_NAME }}
+        run: |
+          IMAGE="$REGISTRY/$REPOSITORY:${GITHUB_SHA::7}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker pull "$IMAGE"
       - name: Replace the running container
         run: |
           # remove the previous version, and anything else holding port 80
           docker rm -f "$CONTAINER" 2>/dev/null || true
           docker ps -q --filter "publish=80" | xargs -r docker rm -f
-          docker run -d --restart unless-stopped -p 80:8000 --name "$CONTAINER" \
-            "${{ needs.build-and-push-ecr-image.outputs.image }}"
+          docker run -d --restart unless-stopped -p 80:8000 --name "$CONTAINER" "$IMAGE"
       - name: Check the API answers
         run: |
           for _ in $(seq 1 30); do
