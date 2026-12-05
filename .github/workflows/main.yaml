@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  MODEL_TRACK: ${{ vars.MODEL_TRACK || 'maths' }}
+  MODEL_TRACK: ${{ vars.MODEL_TRACK || 'common' }}
   CONTAINER: student-support
 
 jobs:
