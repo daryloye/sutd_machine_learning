@@ -45,6 +45,8 @@ from src.utils import (
     write_json,
 )
 
+EVIDENTLY_DRIFT_SHARE = 0.5
+
 log = get_logger("monitor")
 
 GROUP_PREFIX = (
