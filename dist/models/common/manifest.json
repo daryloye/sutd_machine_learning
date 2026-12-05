@@ -1,0 +1,48 @@
+{
+  "features": {
+    "numeric": [
+      "ESCS",
+      "HISEI",
+      "PAREDINT",
+      "HOMEPOS",
+      "AGE",
+      "GRADE",
+      "EXERPRAC",
+      "WORKPAY",
+      "SKIPPING",
+      "TARDYSD",
+      "BELONG",
+      "BULLIED",
+      "FEELSAFE",
+      "TEACHSUP",
+      "FAMSUP",
+      "CLSIZE",
+      "EDUSHORT",
+      "STAFFSHORT",
+      "SCH_MEAN_ESCS"
+    ],
+    "categorical": [
+      "ST004D01T",
+      "IMMIG",
+      "HISCED",
+      "REPEAT",
+      "SCHLTYPE"
+    ]
+  },
+  "seed": 42,
+  "data_source": "pisa2022",
+  "target": "PV1MATH",
+  "at_risk_threshold_score": 420.07,
+  "best_regressor": "random_forest",
+  "best_classifier": "logistic_regression",
+  "thresholds": {
+    "dummy_prior": 0.07404162102957283,
+    "logistic_regression": 0.5087120308844699,
+    "decision_tree": 0.22530781941261135,
+    "random_forest": 0.4733327789115549,
+    "gradient_boosting": 0.5058178967490029,
+    "escs_only": 0.45968032510179435
+  },
+  "recall_target": 0.8,
+  "ablation_threshold": 0.5156789641760318
+}
